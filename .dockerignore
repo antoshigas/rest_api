@@ -1,1 +1,9 @@
-/vendor/*
+.git
+.github
+.env
+vendor
+Tests
+dump
+conf
+README.md
+docker-compose.yml

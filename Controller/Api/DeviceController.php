@@ -1,125 +1,160 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controller\Api;
 
-use App\Controller\Api\BaseController;
 use App\Model\DeviceModel;
 
 class DeviceController extends BaseController
 {
-    public $apiName = 'devices';
+    private const DUPLICATE_ENTRY = 1062; // MySQL error number
+
+    protected string $apiName = 'devices';
 
     /**
      * Method GET
      * All records
      * .../api/devices
-     * @return string
      */
-    public function indexAction()
+    protected function indexAction(): string
     {
-        $devices = (new DeviceModel())->getAllDevices();
-        
-        if($devices){
-            return $this->response($devices, 200);
-        }
-        return $this->response('Data not found', 404);
+        return $this->response((new DeviceModel())->getAllDevices(), 200);
     }
 
     /**
      * Method GET
      * One record by id
      * .../api/devices/{id}
-     * @return string
      */
-    public function viewAction()
+    protected function viewAction(): string
     {
-        $id = array_shift($this->requestUri);
+        $id = $this->getId();
+        $device = (new DeviceModel())->getDeviceById($id);
 
-        if($id){
-            $device = (new DeviceModel())->getDeviceById((int) $id);
-            if($device){
-                return $this->response($device, 200);
-            }
-            return $this->response('Data not found', 404);
-            }
-        return $this->response('Data not found', 404);
+        if ($device === null) {
+            throw new HttpException(404, "Device with id=$id not found");
+        }
+
+        return $this->response($device, 200);
     }
 
     /**
      * Method POST
      * Insert new record
-     * .../api/devices + form-data {device_id, device_type, damage_possible}
-     * @return string
+     * .../api/devices + form-data or JSON {device_id, device_type, damage_possible}
      */
-    public function createAction()
+    protected function createAction(): string
     {
-        $device_id = $this->requestParams['device_id'] ?? '';
-        $device_type = $this->requestParams['device_type'] ?? '';
-        $damage_possible = $this->requestParams['damage_possible'] ?? '';
-        if(strlen($device_id) && strlen($device_type) && strlen($damage_possible)) {
-            if((new DeviceModel())->insertNewDevice([
-                'device_id' => (int) $device_id,
-                'device_type' => $device_type,
-                'damage_possible' => (int) $damage_possible
-            ])) {
-                return $this->response('Data saved', 200);
-            }
+        $errors = [];
+        $data = [
+            'device_id' => $this->readDeviceId($errors),
+            'device_type' => $this->readDeviceType($errors),
+            'damage_possible' => $this->readDamagePossible($errors),
+        ];
+        if ($errors) {
+            return $this->response(['error' => 'Invalid input', 'fields' => $errors], 400);
         }
-        return $this->response("Saving error", 500);
+
+        try {
+            (new DeviceModel())->insertNewDevice($data);
+        } catch (\mysqli_sql_exception $e) {
+            if ($e->getCode() === self::DUPLICATE_ENTRY) {
+                throw new HttpException(409, "Device with id={$data['device_id']} already exists");
+            }
+            throw $e;
+        }
+
+        return $this->response($data, 201);
     }
 
     /**
      * Method PUT
      * Update one record by id
-     * .../api/devices/{id} + x-www-form-urlencoded {device_type, damage_possible}
-     * @return string
+     * .../api/devices/{id} + x-www-form-urlencoded or JSON {device_type, damage_possible}
      */
-    public function updateAction()
+    protected function updateAction(): string
     {
-        $parse_url = parse_url($this->requestUri[0]);
-        $deviceId = $parse_url['path'] ?? null;
+        $id = $this->getId();
 
+        $errors = [];
+        $data = [
+            'device_id' => $id,
+            'device_type' => $this->readDeviceType($errors),
+            'damage_possible' => $this->readDamagePossible($errors),
+        ];
+        if ($errors) {
+            return $this->response(['error' => 'Invalid input', 'fields' => $errors], 400);
+        }
+
+        // The number of changed rows cannot tell "not found" from "nothing changed",
+        // so the device is looked up first.
         $deviceModel = new DeviceModel();
-
-        if(!$deviceId || !$deviceModel->getDeviceById($deviceId)){
-            return $this->response("Device with id=$deviceId not found", 404);
+        if ($deviceModel->getDeviceById($id) === null) {
+            throw new HttpException(404, "Device with id=$id not found");
         }
+        $deviceModel->updateOneDevice($data);
 
-        $device_type = $this->requestParams['device_type'] ?? '';
-        $damage_possible = $this->requestParams['damage_possible'] ?? '';
-
-        if(strlen($device_type) && strlen($damage_possible)){
-            if($deviceModel->updateOneDevice([
-                'device_type' => $device_type,
-                'damage_possible' => (int) $damage_possible,
-                'device_id' => (int) $deviceId
-            ])){
-                return $this->response('Data updated', 200);
-            }
-        }
-        return $this->response("Update error", 400);
+        return $this->response($data, 200);
     }
 
     /**
      * Method DELETE
      * Delete one record by id
-     * .../devices/{id}
-     * @return string
+     * .../api/devices/{id}
      */
-    public function deleteAction()
+    protected function deleteAction(): string
     {
-        $parse_url = parse_url($this->requestUri[0]);
-        $deviceId = $parse_url['path'] ?? null;
+        $id = $this->getId();
 
-        $deviceModel = new DeviceModel();
-
-        if(!$deviceId || !$deviceModel->getDeviceById((int) $deviceId)){
-            return $this->response("Device with id=$deviceId not found", 404);
+        if (!(new DeviceModel())->deleteDeviceById($id)) {
+            throw new HttpException(404, "Device with id=$id not found");
         }
 
-        if($deviceModel->deleteDeviceById((int) $deviceId)){
-            return $this->response('Data deleted', 200);
+        return $this->response(['message' => 'Data deleted'], 200);
+    }
+
+    /**
+     * @param array<string, string> $errors
+     */
+    private function readDeviceId(array &$errors): int
+    {
+        $id = $this->parseId($this->requestParams['device_id'] ?? null);
+        if ($id === null) {
+            $errors['device_id'] = 'Required, a positive integer';
         }
-        return $this->response("Delete error", 500);
+
+        return $id ?? 0;
+    }
+
+    /**
+     * @param array<string, string> $errors
+     */
+    private function readDeviceType(array &$errors): string
+    {
+        $value = $this->requestParams['device_type'] ?? null;
+        $text = is_string($value) ? trim($value) : '';
+
+        if ($text === '' || mb_strlen($text) > 255) {
+            $errors['device_type'] = 'Required, a text of 1 to 255 characters';
+        }
+
+        return $text;
+    }
+
+    /**
+     * @param array<string, string> $errors
+     */
+    private function readDamagePossible(array &$errors): int
+    {
+        $value = $this->requestParams['damage_possible'] ?? null;
+
+        if (!in_array($value, [0, 1, '0', '1', true, false], true)) {
+            $errors['damage_possible'] = 'Required, 0 or 1';
+
+            return 0;
+        }
+
+        return (int) $value;
     }
 }

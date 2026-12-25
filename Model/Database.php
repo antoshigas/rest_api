@@ -1,74 +1,62 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Model;
 
 class Database
 {
-    protected $connection = null;
- 
+    protected \mysqli $connection;
+
     public function __construct()
     {
-        try {
-            $this->connection = new \mysqli(DB_HOST, DB_USERNAME, DB_PASSWORD, DB_DATABASE_NAME, DB_PORT);
-         
-            if ( mysqli_connect_errno()) {
-                throw new \Exception("Could not connect to database.");   
-            }
-        } catch (\Exception $e) {
-            throw new \Exception($e->getMessage());   
-        }           
+        // Database errors are thrown as mysqli_sql_exception instead of being returned as false.
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+        $this->connection = new \mysqli(DB_HOST, DB_USERNAME, DB_PASSWORD, DB_DATABASE_NAME, DB_PORT);
+        $this->connection->set_charset('utf8mb4');
     }
- 
-    public function select($query = "" , $params = [])
+
+    /**
+     * @param array{0?: string, 1?: mixed} $params types and values for bind_param
+     * @return list<array<string, mixed>>
+     */
+    public function select(string $query, array $params = []): array
     {
-        try {
-            $stmt = $this->executeStatement($query , $params);
-            $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);              
-            $stmt->close();
- 
-            return $result;
-        } catch(\Exception $e) {
-            throw New \Exception($e->getMessage());
-        }
-        return false;
+        $stmt = $this->executeStatement($query, $params);
+        $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return $result;
     }
-     
-    public function simpleStatementHandler($query = "" , $params = [])
-    {
-        try {
 
-            $result = $stmt = $this->executeStatement($query, $params);          
-            $stmt->close();
- 
-            return $result;
-        } catch(\Exception $e) {
-            throw New \Exception($e->getMessage());
+    /**
+     * @param array{0?: string, 1?: mixed} $params types and values for bind_param
+     * @return int number of affected rows
+     */
+    public function simpleStatementHandler(string $query, array $params = []): int
+    {
+        $stmt = $this->executeStatement($query, $params);
+        $affected = (int) $stmt->affected_rows;
+        $stmt->close();
+
+        return $affected;
+    }
+
+    /**
+     * @param array{0?: string, 1?: mixed} $params
+     */
+    private function executeStatement(string $query, array $params): \mysqli_stmt
+    {
+        $stmt = $this->connection->prepare($query);
+
+        if ($params) {
+            $values = is_array($params[1]) ? $params[1] : [$params[1]];
+            $stmt->bind_param($params[0], ...$values);
         }
-        return false;
-    } 
 
-    private function executeStatement($query = "" , $params = [])
-    {
-        try {
-            $stmt = $this->connection->prepare($query);
- 
-            if($stmt === false) {
-                throw New \Exception("Unable to do prepared statement: " . $query);
-            }
- 
-            if($params) {
-                if(is_array($params[1])) {
-                    $stmt->bind_param($params[0], ...$params[1]);
-                } else {
-                    $stmt->bind_param($params[0], $params[1]);
-                }        
-            }
+        $stmt->execute();
 
-            $stmt->execute();
-
-            return $stmt;
-        } catch(\Exception $e) {
-            throw New \Exception($e->getMessage());
-        }   
+        return $stmt;
     }
 }

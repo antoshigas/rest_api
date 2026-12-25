@@ -1,15 +1,19 @@
-FROM php:7.3-apache
+FROM php:8.4-apache
+
+RUN docker-php-ext-install mysqli \
+    && a2enmod rewrite \
+    && echo "ServerName localhost" >> /etc/apache2/apache2.conf \
+    && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
 WORKDIR /var/www/html/
-COPY . .
-RUN docker-php-ext-install mysqli pdo_mysql
-RUN apt-get update \
-    && apt-get install -y libzip-dev \
-    && apt-get install -y zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install zip
-RUN a2enmod rewrite
-RUN echo "ServerName localhost" >> /etc/apache2/apache2.conf
-RUN service apache2 restart
-RUN curl -sS https://getcomposer.org/installer |php
-RUN mv composer.phar /usr/local/bin/composer
-RUN composer update
+
+# Only what the application needs at run time. Tests, dumps and the
+# repository itself stay out of the web root.
+COPY composer.json composer.lock .htaccess index.php ./
+COPY inc/ inc/
+COPY Controller/ Controller/
+COPY Model/ Model/
+
+RUN composer install --no-dev --no-interaction --no-progress --optimize-autoloader

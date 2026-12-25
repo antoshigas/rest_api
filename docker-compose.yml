@@ -1,36 +1,42 @@
-version: "3.1"
 services:
     www:
-        image: api
-        ports: 
-            - "8080:80"
-        links:
-            - db
-        networks:
-            - default
+        build: .
+        ports:
+            - "127.0.0.1:8080:80"
+        environment:
+            DB_HOST: db
+            DB_PORT: 3306
+            DB_USERNAME: rest_api
+            DB_PASSWORD: ${DB_PASSWORD:-rest_api_dev}
+            DB_DATABASE_NAME: rest_api
+        depends_on:
+            db:
+                condition: service_healthy
     db:
-        image: mysql:8.0
-        ports: 
-            - "3306:3306"
-        command: --default-authentication-plugin=mysql_native_password
+        image: mysql:8.4
+        ports:
+            - "127.0.0.1:3306:3306"
         environment:
             MYSQL_DATABASE: rest_api
-            MYSQL_ROOT_PASSWORD: Popcorn45!
+            MYSQL_USER: rest_api
+            MYSQL_PASSWORD: ${DB_PASSWORD:-rest_api_dev}
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rest_api_dev_root}
         volumes:
             - ./dump:/docker-entrypoint-initdb.d
             - ./conf:/etc/mysql/conf.d
             - persistent:/var/lib/mysql
-        networks:
-            - default
+        healthcheck:
+            test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
     phpmyadmin:
-        image: phpmyadmin/phpmyadmin
-        links: 
-            - db:db
+        image: phpmyadmin
         ports:
-            - 8000:80
+            - "127.0.0.1:8000:80"
         environment:
-            MYSQL_USER: user
-            MYSQL_PASSWORD: test
-            MYSQL_ROOT_PASSWORD: test 
+            PMA_HOST: db
+        depends_on:
+            - db
 volumes:
     persistent:

@@ -1,16 +1,23 @@
 {
+    "name": "antoshigas/rest-api",
+    "description": "Small REST API for a list of devices, plain PHP and MySQL without a framework",
+    "type": "project",
     "autoload": {
         "psr-4": {
             "App\\": ""
         }
     },
     "require": {
-        "guzzlehttp/guzzle": "^7.3",
-        "phpunit/phpunit": "^9.5"
+        "php": "^8.2",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-mysqli": "*"
+    },
+    "require-dev": {
+        "guzzlehttp/guzzle": "^7.9",
+        "phpunit/phpunit": "^11.5"
     },
     "scripts": {
-        "test": [
-            "phpunit Tests/*.php"
-        ]
+        "test": "phpunit"
     }
 }

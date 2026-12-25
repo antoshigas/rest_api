@@ -1,33 +1,59 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Model;
 
-use App\Model\Database;
- 
 class DeviceModel extends Database
 {
-    public function getAllDevices()
+    /**
+     * @return list<array{device_id: int, device_type: string, damage_possible: int}>
+     */
+    public function getAllDevices(): array
     {
-        return $this->select("SELECT * FROM devices ORDER BY device_id ASC");
+        return $this->select("SELECT device_id, device_type, damage_possible FROM devices ORDER BY device_id ASC");
     }
 
-    public function getDeviceByID($id)
+    /**
+     * @return array{device_id: int, device_type: string, damage_possible: int}|null
+     */
+    public function getDeviceById(int $id): ?array
     {
-        return $this->select("SELECT * FROM devices WHERE device_id = ?", ["i", $id]);
+        $rows = $this->select(
+            "SELECT device_id, device_type, damage_possible FROM devices WHERE device_id = ?",
+            ["i", $id]
+        );
+
+        return $rows[0] ?? null;
     }
 
-    public function insertNewDevice($data)
+    /**
+     * @param array{device_id: int, device_type: string, damage_possible: int} $data
+     */
+    public function insertNewDevice(array $data): void
     {
-        return $this->simpleStatementHandler("INSERT INTO devices (device_id, device_type, damage_possible) VALUES(?, ?, ?)", ["isi", array_values($data)]);
+        $this->simpleStatementHandler(
+            "INSERT INTO devices (device_id, device_type, damage_possible) VALUES(?, ?, ?)",
+            ["isi", [$data['device_id'], $data['device_type'], $data['damage_possible']]]
+        );
     }
 
-    public function updateOneDevice($data)
+    /**
+     * @param array{device_id: int, device_type: string, damage_possible: int} $data
+     */
+    public function updateOneDevice(array $data): void
     {
-        return $this->simpleStatementHandler("UPDATE devices SET device_type = ?, damage_possible = ? WHERE device_id = ?", ["sii", array_values($data)]);
+        $this->simpleStatementHandler(
+            "UPDATE devices SET device_type = ?, damage_possible = ? WHERE device_id = ?",
+            ["sii", [$data['device_type'], $data['damage_possible'], $data['device_id']]]
+        );
     }
 
-    public function deleteDeviceByID($id)
+    /**
+     * @return bool false if there was no such device
+     */
+    public function deleteDeviceById(int $id): bool
     {
-        return $this->simpleStatementHandler("DELETE FROM devices WHERE device_id = ?", ["i", $id]);
+        return $this->simpleStatementHandler("DELETE FROM devices WHERE device_id = ?", ["i", $id]) > 0;
     }
 }

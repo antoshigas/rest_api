@@ -1,9 +1,7 @@
-<IfModule mod_rewrite.c>
-
-   RewriteEngine On
-
-   RewriteCond %{REQUEST_FILENAME}  -f [OR]
-   RewriteCond %{REQUEST_FILENAME} !-f
-   RewriteRule ^(.*)$ index.php [L,QSA]
-
-</IfModule>
+# Every request is handled by index.php, including requests for files that exist,
+# so inc/, dump/, composer.json and the like are never served as files.
+# There is no <IfModule> on purpose: without mod_rewrite Apache answers 500
+# instead of silently serving those files.
+RewriteEngine On
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^ index.php [L,QSA]
